@@ -79,11 +79,11 @@ example) still goes to the agent.
 | --- | --- |
 | `/help [command]` | List every command and the keyboard shortcuts, or show one command's details (`/help export`). |
 | `/compact` | Summarize the conversation so far to free context. The latest turns stay as they are; the older ones are replaced by a summary the model writes (one model call). Runs at once at the end of a turn, or at the agent's next step while it works. |
-| `/export [md\|html]` | Save the conversation as `session.md` (default) or `session.html` in the session's reports folder. Every message, tool call and tool result is included (long results are cut at 4000 characters), and keys, tokens and passwords are masked. |
+| `/export [md\|html]` | Save the conversation as `session.md` (default) or `session.html` in the session's reports folder. Every message, tool call and tool result is included (long results are cut at 4000 characters). Hosts stay as they are; secrets are replaced by `[REDACTED]` (see [What `/export` masks](#what-export-masks)). |
 | `/find [text]` | Jump to the latest line containing `text` (case-insensitive), unfolding the cards around it. `/find` alone goes to the next older match, and wraps around. |
 | `/name <name>` | Rename the conversation. The name shows on the input box and is saved with the session, so you can find it again with `--resume`. |
 | `/fallback` | Re-run the last turn on the fallback model (see [Fallback model](ai-task.md#fallback-model)). Your next message goes back to your own model. `/retry-fallback` is an older alias. |
-| `/iterations reset` | After the run reached its [iteration cap](ai-task.md#iteration-cap), start a fresh batch of iterations and let the agent continue, without typing a message. |
+| `/iterations reset` | After the run reached its [iteration cap](ai-task.md#iteration-cap), restart the count at 0 with the run's cap and let the agent continue, without typing a message. Typed with anything other than `reset`, it shows its usage. |
 | `/model-view` | Toggle the model view: the conversation exactly as the model receives it (system prompt, injected instructions, raw tool calls, tool results). With PII encryption on, hosts, IPs and emails show as the placeholders the model saw. Display only; run it again to go back. |
 
 {% hint style="info" %}
@@ -98,6 +98,22 @@ Example: free some context, then save a shareable copy of the session.
 /compact
 /export html
 ```
+
+### What `/export` masks
+
+An export shows real hosts, IPs and emails (not the placeholders the model saw),
+but replaces credentials with `[REDACTED]`:
+
+- secret values of your environment variables (names containing words such as
+  key, token, secret or password);
+- passwords in URLs (`https://user:[REDACTED]@example.com`), `Authorization`
+  headers, API tokens and private keys;
+- `password=...` / `"password": "..."` style values;
+- command-line credentials: the password of `-u user:pass` (`curl -u admin:[REDACTED]`)
+  and the value of `--password` / `--pass`.
+
+A `-u` followed by a URL (as in `sqlmap -u http://example.com/?id=1`) is a URL,
+not a credential, and stays as is.
 
 ***
 
@@ -171,7 +187,6 @@ When the agent records or changes a finding, the row reads like a diff line:
 | --- | --- |
 | `+` (green) | A finding or a proof-of-concept was added. |
 | `~` (amber) | A finding was changed in place: an update, or a status such as exploited, false positive or fixed. |
-| `-` (red) | A finding was removed. |
 
 The row shows the finding on one line followed by what changed
 (`· severity: medium → high`). Click it to see the whole finding and the text the

@@ -176,8 +176,8 @@ empty reply (`finish_reason=length`). Two things help:
   custom or self-hosted model). Raise it if your model reasons at length.
 - When a reply still comes back empty and truncated, the task warns and retries
   it **once** with three times the cap (up to 65536 tokens). If the retry
-  answers, that model keeps the raised cap for the rest of the process, so later
-  turns don't truncate again. Both calls are counted in the token usage.
+  answers, the raised cap is kept for that endpoint and model for the rest of
+  the run, so later turns don't truncate again. Both calls are counted in the token usage.
 
 ### Fallback model
 
@@ -386,17 +386,18 @@ and its answer comes back in its handback.
 
 ### Resuming a finished subagent
 
-A subagent that already finished can be woken up with a new message. It resumes
-from where it left off, with its whole earlier conversation, and its new answer
-comes back as a new background job:
+A subagent that already finished can be woken up with a new message. It
+continues its own stored conversation from where it left off, with your message
+as its next turn, and its new answer comes back as a new background job:
 
 ```
 Ask the subagent that exploited the SQL injection to also dump the table names.
 ```
 
 Because each subagent's conversation is stored under its own session id, this
-also works after a restart: [resume the session](#sessions-and-resume) with
-`--resume`, then ask the agent to message the subagent again. A resumed subagent
+also works after a restart, whatever driver stores your results:
+[resume the session](#sessions-and-resume) with `--resume`, then ask the agent to
+message the subagent again. A resumed subagent
 keeps the permissions you approved when it was first started.
 
 ### Subagent permissions
@@ -738,9 +739,9 @@ cap, the agent gets one last turn to wrap up and tell you it hit the limit, then
 waits for you. To let it keep going:
 
 - send any message (for example `continue`), or
-- type `/iterations reset`: the count restarts at `0` with a fresh batch of
-  iterations sized by the current mode, and the agent continues without a new
-  message from you.
+- type `/iterations reset`: the count restarts at `0` with the same cap the run
+  started with (the larger of the mode's own cap and `addons.ai.max_iterations`),
+  and the agent continues without a new message from you.
 
 ```
 /iterations reset
