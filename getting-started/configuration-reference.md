@@ -269,7 +269,7 @@ Addon settings. Install addons with `secator install addons <name>`.
 | `addons.api.workspace_delete_endpoint` | `str` | `workspace/{workspace_id}` | `SECATOR_ADDONS_API_WORKSPACE_DELETE_ENDPOINT` | Endpoint path (relative to `url`). |
 | `addons.api.runners_list_endpoint` | `str` | `runners/any` | `SECATOR_ADDONS_API_RUNNERS_LIST_ENDPOINT` | Endpoint path (relative to `url`). |
 | `addons.api.runner_delete_endpoint` | `str` | `runner/{runner_id}?type={runner_type}` | `SECATOR_ADDONS_API_RUNNER_DELETE_ENDPOINT` | Endpoint path (relative to `url`). |
-| `addons.ai.enabled` | `bool` | `false` | `SECATOR_ADDONS_AI_ENABLED` | Enable the `ai` task. |
+| `addons.ai.enabled` | `bool` | `false` | `SECATOR_ADDONS_AI_ENABLED` | Deprecated, no longer read: AI support only requires the `ai` addon. |
 | `addons.ai.api_key` | `str` | `""` | `SECATOR_ADDONS_AI_API_KEY` | LLM provider API key. |
 | `addons.ai.api_base` | `str` | `""` | `SECATOR_ADDONS_AI_API_BASE` | Custom LLM API base URL (e.g. a local OpenAI-compatible server). |
 | `addons.ai.custom_disallow_config_token` | `bool` | `false` | `SECATOR_ADDONS_AI_CUSTOM_DISALLOW_CONFIG_TOKEN` | When a caller sets a custom `api_base`, require it to also pass its own API key instead of reusing `api_key`. |
@@ -277,11 +277,22 @@ Addon settings. Install addons with `secator install addons <name>`.
 | `addons.ai.intent_model` | `str` | `claude-haiku-4-5` | `SECATOR_ADDONS_AI_INTENT_MODEL` | Lightweight model used for intent detection. |
 | `addons.ai.extra_tools` | `list[str]` | `[]` | `SECATOR_ADDONS_AI_EXTRA_TOOLS` | Custom AI tools added to every run on top of the mode's built-in tools, see [Writing AI tools](../for-developers/writing-ai-tools.md). |
 | `addons.ai.temperature` | `float` | `0.7` | `SECATOR_ADDONS_AI_TEMPERATURE` | Sampling temperature. |
-| `addons.ai.max_tokens` | `int` | `30000` | `SECATOR_ADDONS_AI_MAX_TOKENS` | Max tokens per response. |
+| `addons.ai.fallback_model` | `str` | `""` | `SECATOR_ADDONS_AI_FALLBACK_MODEL` | Model a declined turn is retried on once (same endpoint and credentials). Empty: no fallback. See [Fallback model](../in-depth/ai-task.md#fallback-model). |
+| `addons.ai.stream` | `bool` | `true` | `SECATOR_ADDONS_AI_STREAM` | Show the model's reply as it is written (TUI). Turn off for an endpoint that does not stream. |
+| `addons.ai.tui_bell` | `bool` | `true` | `SECATOR_ADDONS_AI_TUI_BELL` | Ring the terminal bell when a permission prompt waits, or when a turn of 10 s or more ends. |
+| `addons.ai.tui_theme` | `str` | `auto` | `SECATOR_ADDONS_AI_TUI_THEME` | TUI colors: `dark`, `light`, or `auto` (light when the terminal's `COLORFGBG` says its background is white). |
+| `addons.ai.max_tokens` | `int` | `30000` | `SECATOR_ADDONS_AI_MAX_TOKENS` | Deprecated, no longer read. |
 | `addons.ai.max_tokens_total` | `int` | `100000` | `SECATOR_ADDONS_AI_MAX_TOKENS_TOTAL` | Max tokens kept in the conversation (oldest messages are truncated). |
-| `addons.ai.max_results` | `int` | `500` | `SECATOR_ADDONS_AI_MAX_RESULTS` | Max results passed to the model. |
+| `addons.ai.max_results` | `int` | `500` | `SECATOR_ADDONS_AI_MAX_RESULTS` | Deprecated, no longer read. |
 | `addons.ai.max_iterations` | `int` | `100` | `SECATOR_ADDONS_AI_MAX_ITERATIONS` | Max agent iterations per run; `-1` (or `<= 0`) disables the cap. |
 | `addons.ai.context_window` | `int` | `128000` | `SECATOR_ADDONS_AI_CONTEXT_WINDOW` | Model context window used when the provider does not report one. |
+| `addons.ai.max_output_tokens` | `int` | `16384` | `SECATOR_ADDONS_AI_MAX_OUTPUT_TOKENS` | Reply cap sent to a model whose own output limit litellm does not know, and room kept free for the reply when trimming. See [Reasoning models and the output cap](../in-depth/ai-task.md#reasoning-models-and-the-output-cap). |
+| `addons.ai.max_subagents` | `int` | `10` | `SECATOR_ADDONS_AI_MAX_SUBAGENTS` | Max subagents one AI run may spawn in total; `0` disables subagents. |
+| `addons.ai.subagent_max_unapproved` | `int` | `3` | `SECATOR_ADDONS_AI_SUBAGENT_MAX_UNAPPROVED` | A subagent stops and hands back after this many denied actions in a row; `0` never stops it. |
+| `addons.ai.background_max_jobs` | `int` | `3` | `SECATOR_ADDONS_AI_BACKGROUND_MAX_JOBS` | Background jobs (background calls and subagents) running at once. |
+| `addons.ai.background_wake` | `bool` | `true` | `SECATOR_ADDONS_AI_BACKGROUND_WAKE` | Give the agent a turn when background jobs end while it waits for the user. See [Background jobs](../in-depth/ai-task.md#background-jobs). |
+| `addons.ai.background_wake_debounce` | `int` | `10` | `SECATOR_ADDONS_AI_BACKGROUND_WAKE_DEBOUNCE` | Jobs ending within this many seconds of the first share one wake turn. |
+| `addons.ai.background_max_wakes` | `int` | `5` | `SECATOR_ADDONS_AI_BACKGROUND_MAX_WAKES` | Max wake turns per user message. |
 | `addons.ai.user_response_timeout` | `int` | `600` | `SECATOR_ADDONS_AI_USER_RESPONSE_TIMEOUT` | Time to wait for a user answer (seconds). |
 | `addons.ai.encrypt_pii` | `bool` | `true` | `SECATOR_ADDONS_AI_ENCRYPT_PII` | Encrypt sensitive data before sending it to the model. |
 | `addons.ai.isolated_container_image` | `str` | `freelabz/secator:{version}-lite` | `SECATOR_ADDONS_AI_ISOLATED_CONTAINER_IMAGE` | Docker image for the `ai` task `--isolated` sandbox; `{version}` is replaced with the running secator version. |
