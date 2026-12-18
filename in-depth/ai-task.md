@@ -74,6 +74,10 @@ The TUI exposes two live toggles documented below: **shift+tab** toggles
 [Dangerous mode (`--dangerous`)](#dangerous-mode) and **ctrl+t** cycles the
 [mode (`--mode`)](#modes).
 
+For everything else the TUI offers (slash commands such as `/compact`,
+`/export` or `/find`, key bindings, the findings panel, links, the context meter
+and the light / dark theme), see [AI terminal UI](ai-tui.md).
+
 ***
 
 ## Configuration
@@ -92,17 +96,38 @@ secator config set addons.ai.api_key sk-...
 | `api_base` | `''` | Base URL of the LLM endpoint. Leave empty for the provider default. Env: `SECATOR_ADDONS_AI_API_BASE`. |
 | `default_model` | `claude-sonnet-4-6` | Model used for the main agent loop. |
 | `intent_model` | `claude-haiku-4-5` | Smaller/cheaper model used only to classify your prompt into a mode. |
+| `fallback_model` | `''` | Model a declined turn is retried on once (see [Fallback model](#fallback-model)). Empty: no fallback. |
 | `temperature` | `0.7` | Sampling temperature for the agent. |
-| `max_tokens` | `30000` | Per-response token cap. |
+| `stream` | `true` | Show the model's reply as it is written (TUI). Turn off for an endpoint that does not stream. |
+| `max_output_tokens` | `16384` | Output-token budget: the reply cap sent to a model whose own limit litellm does not know, and the room kept free for the reply when trimming the conversation. See [Reasoning models and the output cap](#reasoning-models-and-the-output-cap). |
 | `max_tokens_total` | `100000` | Hard conversation cap; the oldest messages are truncated beyond this. |
-| `max_results` | `500` | Max workspace results returned to the agent per query. |
-| `max_iterations` | `100` | Max agent-loop iterations. Set to `-1` (or any value `<= 0`) to **disable the cap** - the run continues until the model stops on its own (bounded by a high internal ceiling). |
+| `max_iterations` | `100` | Max agent-loop iterations. Set to `-1` (or any value `<= 0`) to **disable the cap** - the run continues until the model stops on its own (bounded by a high internal ceiling). See [Iteration cap](#iteration-cap). |
 | `context_window` | `128000` | Fallback context-window size for a model litellm doesn't know about. |
+| `max_subagents` | `10` | Max [subagents](#subagents) one run may spawn in total. `0` disables subagents. |
+| `subagent_max_unapproved` | `3` | A subagent stops and hands back after this many denied actions in a row. `0` never stops it. |
+| `background_max_jobs` | `3` | [Background jobs](#background-jobs) (background calls and subagents) running at once. |
+| `background_wake` | `true` | Give the agent a turn when background jobs end while it waits for you. |
+| `background_wake_debounce` | `10` | Jobs ending within this many seconds of the first one share a single wake turn. |
+| `background_max_wakes` | `5` | Max wake turns per message you send. |
+| `tui_bell` | `true` | Ring the terminal bell when a permission prompt waits, or when a turn of 10 s or more ends. |
+| `tui_theme` | `auto` | TUI colors: `dark`, `light`, or `auto` (light when the terminal's `COLORFGBG` says its background is white). |
 | `user_response_timeout` | `600` | Seconds the agent waits for an interactive answer before giving up. |
 | `encrypt_pii` | `true` | Redact detected PII (emails, IPs, hostnames) before sending text to the LLM. |
 | `custom_disallow_config_token` | `false` | When on, a caller-overridden `api_base` must come with its own `api_key` - the configured key is never reused on a different endpoint. |
 | `extra_tools` | `[]` | Names of [custom tools](#custom-tools) added to **every** run on top of the mode's built-in tools. Env: `SECATOR_ADDONS_AI_EXTRA_TOOLS` (comma-separated). |
 | `permissions` | *(see [Permission engine](#permission-engine))* | The allow/deny/ask rules the agent runs under. |
+
+{% hint style="info" %}
+`max_tokens` and `max_results` are no longer read. A config file that still sets
+them keeps loading: the key is dropped with a one-time notice.
+{% endhint %}
+
+For example, to give a reasoning model more room and keep the TUI quiet:
+
+```bash
+secator config set addons.ai.max_output_tokens 32768
+secator config set addons.ai.tui_bell false
+```
 
 Most of these have a matching run option so you can override them per run - e.g.
 `--model`, `--api-base`, `--api-key`, `--temperature`, `--max-iterations`,
@@ -133,6 +158,40 @@ one), the task warns and falls back to `addons.ai.context_window` for the
 context-window size. Set that config key to your model's real window.
 {% endhint %}
 
+### Streaming replies
+
+In the TUI, the agent's reply is streamed: you see it as the model writes it.
+Streaming is on by default; turn it off with
+`secator config set addons.ai.stream false` if your endpoint does not support it.
+When a non-streaming call gets a streamed (SSE) answer anyway, the task retries
+it as a stream, so such endpoints work either way.
+
+### Reasoning models and the output cap
+
+A reasoning model can spend its whole output budget "thinking" and return an
+empty reply (`finish_reason=length`). Two things help:
+
+- The default output budget, `addons.ai.max_output_tokens`, is `16384`. It is
+  used for a model whose own output limit litellm does not know (typically a
+  custom or self-hosted model). Raise it if your model reasons at length.
+- When a reply still comes back empty and truncated, the task warns and retries
+  it **once** with three times the cap (up to 65536 tokens). If the retry
+  answers, the raised cap is kept for that endpoint and model for the rest of
+  the run, so later turns don't truncate again. Both calls are counted in the token usage.
+
+### Fallback model
+
+Set `addons.ai.fallback_model` (or `--fallback-model`) to a second model, served
+by the same endpoint and credentials. When the main model declines a turn, the
+turn is retried once on the fallback, with a notice. Most refusals, content
+blocks and outages fail over on their own; to force it, type `/fallback` at the
+prompt. The fallback stays on for that turn only: your next message goes back to
+your own model.
+
+```bash
+secator config set addons.ai.fallback_model openai/my-other-model
+```
+
 ***
 
 ## Modes
@@ -159,6 +218,16 @@ secator x ai testphp.vulnweb.com -p "Enumerate the web app" --mode scan
 `--mode`; auto mode (below) picks between `chat`, `scan` and `exploit`.
 
 In the TUI you can change mode live with **ctrl+t**.
+
+When `scan` and `exploit` recap what they found, they draw the attack surface as
+a compact text tree: each target, its open ports and services, and the findings
+under them (with their status in `exploit`):
+
+```
+example.com
+├─ 443/https — nginx 1.18 · 1 vuln (TLS 1.0 enabled, medium)
+└─ 8080/http — Jenkins 2.346 · CVE-2024-23897 unauth file read (critical) — EXPLOITED
+```
 
 {% hint style="info" %}
 The `scan` mode was previously called `attack`. The old name is still accepted
@@ -200,9 +269,9 @@ excludes a tool:
 | `scan` | `["*"]` |
 | `exploit` | `["*"]` |
 | `research` | `["*", "!change_mode"]` |
-| `chat` | `["query_workspace", "fetch_url", "list_runners", "update_plan", "web_search", "run_subagent", "change_mode", "stop"]` |
-| `monitor` | `["query_workspace", "run_shell", "mark_vuln_false_positive", "mark_vuln_fixed", "update_finding", "add_note", "stop"]` |
-| `contribute` | `["run_*", "query_workspace", "fetch_url", "update_plan", "web_search", "list_runners", "stop"]` |
+| `chat` | `["query_workspace", "fetch_url", "list_runners", "get_runner", "update_plan", "web_search", "run_subagent", "check_background_jobs", "cancel_background_job", "message_subagent", "change_mode", "stop"]` |
+| `monitor` | `["query_workspace", "run_shell", "mark_vuln_false_positive", "mark_vuln_fixed", "update_finding", "add_note", "check_background_jobs", "cancel_background_job", "stop"]` |
+| `contribute` | `["run_*", "query_workspace", "fetch_url", "update_plan", "web_search", "list_runners", "get_runner", "stop_runner", "check_background_jobs", "cancel_background_job", "message_subagent", "stop"]` |
 
 These globs only ever match the **built-in** tools. A [custom tool](#custom-tools)
 is never picked up by a mode's globs - not even by `*` - so installing one can't
@@ -277,11 +346,116 @@ message when the session was in auto mode).
 
 ## Subagents
 
-In `scan`/`exploit` modes the agent can spawn an **autonomous subagent** (the
-`run_subagent` action) to work a focused objective in a fresh context window and
-hand back a summary. Each subagent runs with its **own conversation id** (its
-transcript is separate from the parent's) and inherits the parent's remaining
-iteration budget. Subagents run non-interactively and do not self-escalate.
+A **subagent** is a second agent the main agent starts (the `run_subagent`
+action) to work one focused objective - for example, validating and exploiting a
+vulnerability end to end - in a fresh context window, then hand back a summary.
+The main agent (the *parent*) keeps working meanwhile, and its own context stays
+small. Each subagent has its **own conversation** (its own session id), runs on
+the same model as its parent, and cannot start subagents of its own.
+
+The agent uses a subagent for big, multi-step work, or when you ask for one:
+
+```
+Spawn a subagent to verify the SQL injection on https://app.example.com/search
+and record a PoC, while you keep enumerating the other hosts.
+```
+
+A run may start up to `addons.ai.max_subagents` subagents in total (default
+`10`; `0` disables them).
+
+### Running in the background
+
+A subagent always runs as a [background job](#background-jobs): the parent does
+not wait for it. In the TUI it appears as a row with a robot head (`🤖`) and a
+spinner, which turns into a green check when it hands back. Click the row to read
+the subagent's own conversation (see [AI terminal UI](ai-tui.md#subagent-rows)).
+When it ends, the parent reads its handback (summary and what it recorded) and
+reports it to you.
+
+### Messaging a running subagent
+
+To change what a running subagent does, tell the main agent - it relays your
+message with the `message_subagent` action:
+
+```
+Tell the subagent to also check the /admin panel, and to skip the login form.
+```
+
+The subagent reads the message at its next step, as a message from its parent,
+and its answer comes back in its handback.
+
+### Resuming a finished subagent
+
+A subagent that already finished can be woken up with a new message. It
+continues its own stored conversation from where it left off, with your message
+as its next turn, and its new answer comes back as a new background job:
+
+```
+Ask the subagent that exploited the SQL injection to also dump the table names.
+```
+
+Because each subagent's conversation is stored under its own session id, this
+also works after a restart, whatever driver stores your results:
+[resume the session](#sessions-and-resume) with `--resume`, then ask the agent to
+message the subagent again. A resumed subagent
+keeps the permissions you approved when it was first started.
+
+### Subagent permissions
+
+Before it starts a subagent, the parent declares the shell commands and targets
+the subagent will need. You are asked **once**, up front, for the ones that need
+approval; what you approve applies to that subagent only. If you deny, the
+subagent is not started.
+
+When a running subagent needs something it was not granted, the request goes to
+its **parent**, and the subagent's action waits:
+
+- If the parent is allowed that action itself, it is approved.
+- Otherwise, the parent can deny it, or relay it to **you**: you get a prompt
+  such as `Permission request from subagent sa-1a2b3c4d: ...`, answered like any
+  other permission prompt.
+- In a run with nobody to answer (headless), the request is denied.
+
+A parent alone can only deny: an allow always comes from the rules you set or
+from you. After `addons.ai.subagent_max_unapproved` denials in a row (default
+`3`), the subagent stops and hands back exactly what was blocked, so you can
+approve it or let the parent do the work.
+
+***
+
+## Background jobs
+
+Long work runs as a **background job** (id `bg-N`; subagents use `sa-...`) so the
+agent can keep going without waiting:
+
+- every subagent and every workflow;
+- a task that is long-running, split into chunks, or run on many targets (for
+  example `nuclei`, a fuzzer with a big wordlist, or `naabu` on more than 10
+  hosts);
+- a shell command the agent chooses to run in the background, such as a
+  listener or a lab server.
+
+Light tasks run in the foreground. Up to `addons.ai.background_max_jobs` jobs
+(default `3`) run at once; they have no timeout of their own. The agent reads a
+job's results with `check_background_jobs` and stops the ones it no longer needs
+with `cancel_background_job`. Jobs still running when the run ends are cancelled;
+what they produced stays stored. In the TUI, the status line shows `N running`;
+press **ctrl+r** to list them.
+
+### Waking the agent when jobs end
+
+When background jobs end while the agent is waiting for your next message, the
+agent **wakes up** and gets a turn to report them: which job, what it found, and
+what to do next. You don't need to ask "so?".
+
+- Jobs that end within `addons.ai.background_wake_debounce` seconds (default
+  `10`) of the first one are reported together, in one turn.
+- At most `addons.ai.background_max_wakes` wakes (default `5`) happen per message
+  you send.
+- Set `addons.ai.background_wake` to `false` to turn waking off; the agent then
+  reports ended jobs on your next message.
+
+A headless run with nobody to answer always gets a turn once its jobs end.
 
 ***
 
@@ -296,8 +470,13 @@ call the following built-in tools:
 | `run_workflow` | Run a `secator` workflow (a composed sequence of tasks). |
 | `run_shell` | Run an arbitrary shell command for exploration, exploitation, or data analysis. |
 | `run_subagent` | Spawn an autonomous subagent for a sub-objective. |
+| `message_subagent` | Send a message to a running subagent, wake and resume a finished one, or answer a subagent's permission request. |
+| `check_background_jobs` | Read the status and new results of background jobs and subagents. |
+| `cancel_background_job` | Cancel a running background job. |
 | `query_workspace` | Query stored findings with MongoDB-style queries (every query must be targeted). |
 | `list_runners` | List this workspace's run history (scans / workflows / tasks, newest first). |
+| `get_runner` | Get the live status of one task / workflow / scan. |
+| `stop_runner` | Stop a running task / workflow / scan. |
 | `fetch_url` | Fetch a single public web page and return its readable text. |
 | `web_search` | Search the public web (CVE write-ups, PoC repos, tool docs). |
 | `update_plan` | Maintain a short, user-visible to-do list for a multi-step task. |
@@ -424,6 +603,19 @@ The value you approve is exactly the value that gets checked, so approving a
 target (or a broad "allow all" on a top-level path such as `/foo`) lets the
 command run instead of prompting again.
 
+A few more details you may notice in prompts:
+
+- **`cd` is followed.** In `cd /tmp/lab && git clone https://github.com/example/poc && ls poc`,
+  the relative path `poc` is checked as `/tmp/lab/poc`, so you are not asked
+  about a read the command never does. A `cd` into an existing directory also
+  holds for the commands after it on the same line, unless an earlier command may
+  remove that directory. A `cd` inside a subshell (`( ... )`, `$( ... )`, one
+  side of a pipe, or a background job) only applies inside it.
+- **`curl --data-urlencode`** content is sent data, not a file path to check.
+- A URL with a stray bracket (e.g. `https://[example.com/api`) is read as
+  `https://example.com/api` and scope-checked, instead of denied as an invalid
+  target. A valid IPv6 URL such as `https://[2001:db8::1]/` is left as is.
+
 ### Guardrail levels at a glance
 
 The flags combine into escalating trust levels - from "gate everything" to
@@ -530,12 +722,33 @@ Several limits keep a run bounded and observable:
 
 - **Iteration cap** - `--max-iterations` (default `100`). `-1` disables the user
   cap but a high internal ceiling still bounds a runaway loop. Each mode also
-  imposes a floor.
+  imposes a floor. See [Iteration cap](#iteration-cap) below.
 - **Token caps** - `max_tokens` per response and `max_tokens_total` for the
   whole conversation (oldest messages truncated beyond it).
 - **Context warnings** - on by default (`--context-warnings` /
   `--no-context-warnings`); the task warns as the context window fills (around
   50% / 75%) and auto-summarizes older history past a high threshold.
+
+***
+
+### Iteration cap
+
+Each step of the agent (one model call and its actions) is an iteration. The TUI
+shows the count as `iterations: n/max` in the meta bar. When the run reaches its
+cap, the agent gets one last turn to wrap up and tell you it hit the limit, then
+waits for you. To let it keep going:
+
+- send any message (for example `continue`), or
+- type `/iterations reset`: the count restarts at `0` with the same cap the run
+  started with (the larger of the mode's own cap and `addons.ai.max_iterations`),
+  and the agent continues without a new message from you.
+
+```
+/iterations reset
+```
+
+A run can be extended this way many times, but not forever: past a high limit
+the task stops and asks you to start it again.
 
 ***
 
