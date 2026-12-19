@@ -285,6 +285,9 @@ Addon settings. Install addons with `secator install addons <name>`.
 | `addons.ai.user_response_timeout` | `int` | `600` | `SECATOR_ADDONS_AI_USER_RESPONSE_TIMEOUT` | Time to wait for a user answer (seconds). |
 | `addons.ai.encrypt_pii` | `bool` | `true` | `SECATOR_ADDONS_AI_ENCRYPT_PII` | Encrypt sensitive data before sending it to the model. |
 | `addons.ai.isolated_container_image` | `str` | `freelabz/secator:{version}-lite` | `SECATOR_ADDONS_AI_ISOLATED_CONTAINER_IMAGE` | Docker image for the `ai` task `--isolated` sandbox; `{version}` is replaced with the running secator version. |
+| `addons.ai.isolated_container_mounts` | `list[str]` | `[]` | `SECATOR_ADDONS_AI_ISOLATED_CONTAINER_MOUNTS` | Extra `docker run --mount` specs for the sandbox (e.g. read-only tool or wordlist dirs). The env value is a JSON list, since specs contain commas. See [AI task](../in-depth/ai-task.md#custom-sandbox-images). |
+| `addons.ai.isolated_container_pull` | `str` | `missing` | `SECATOR_ADDONS_AI_ISOLATED_CONTAINER_PULL` | `missing` pulls the sandbox image when it is not present locally; `never` requires a local image and never pulls it. |
+| `addons.ai.isolated_container_notes` | `str` | `""` | `SECATOR_ADDONS_AI_ISOLATED_CONTAINER_NOTES` | What the sandbox image ships (preinstalled tools, read-only paths). When set, replaces the default "install what you need" guidance in the AI prompt. |
 | `addons.ai.permissions` | `dict` | see [AI task](../in-depth/ai-task.md#permission-engine) | `SECATOR_ADDONS_AI_PERMISSIONS` | Permission rules (`allow` / `deny` / `ask`), see [AI task](../in-depth/ai-task.md). |
 | `addons.ai.web_search.tavily_api_key` | `str` | `""` | `SECATOR_ADDONS_AI_WEB_SEARCH_TAVILY_API_KEY` | Optional Tavily API key for the AI `web_search` tool. When empty, `web_search` uses keyless search engines only. |
 

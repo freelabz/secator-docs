@@ -512,6 +512,45 @@ This requires Docker to be available. The default comes from
 `security.shell_isolated` (`SECATOR_SECURITY_SHELL_ISOLATED=1`), so a sandboxed
 worker can force isolation on for every AI run.
 
+### Custom sandbox images
+
+The sandbox runs `addons.ai.isolated_container_image` (default: the `-lite`
+secator image) and, by default, the prompt tells the agent the image ships only a
+few base tools and to install whatever it needs. Three options adapt the sandbox
+to an image you prepare yourself, for example one with your tools preinstalled
+in a read-only directory:
+
+| Option | Env var | Effect |
+| --- | --- | --- |
+| `isolated_container_mounts` | `SECATOR_ADDONS_AI_ISOLATED_CONTAINER_MOUNTS` | Extra `docker run --mount` specs (read-only tool or wordlist dirs, volumes). The env value is a JSON list, since specs contain commas. |
+| `isolated_container_pull` | `SECATOR_ADDONS_AI_ISOLATED_CONTAINER_PULL` | `missing` (default) pulls the image when it is not present locally. `never` requires a local image (e.g. built or loaded with `docker load`) and never pulls it. |
+| `isolated_container_notes` | `SECATOR_ADDONS_AI_ISOLATED_CONTAINER_NOTES` | Describes what the image ships. When set, it replaces the default install guidance in the agent's prompt. |
+
+Example: a locally built image, plus a host directory of tools mounted read-only:
+
+```yaml
+addons:
+  ai:
+    isolated_container_image: my-pentest-tools:latest
+    isolated_container_pull: never
+    isolated_container_mounts:
+      - type=bind,src=/opt/pentest-tools,dst=/opt/tools,readonly
+    isolated_container_notes: |
+      Common pentest tools are under /opt/tools/bin: run them by full path or export PATH=/opt/tools/bin:$PATH.
+      /opt/tools is read-only: install anything extra under /work.
+```
+
+The same with environment variables:
+
+```bash
+export SECATOR_ADDONS_AI_ISOLATED_CONTAINER_IMAGE=my-pentest-tools:latest
+export SECATOR_ADDONS_AI_ISOLATED_CONTAINER_PULL=never
+export SECATOR_ADDONS_AI_ISOLATED_CONTAINER_MOUNTS='["type=bind,src=/opt/pentest-tools,dst=/opt/tools,readonly"]'
+export SECATOR_ADDONS_AI_ISOLATED_CONTAINER_NOTES='Common pentest tools are under /opt/tools/bin: run them by full path or export PATH=/opt/tools/bin:$PATH.'
+```
+
+With the defaults, the `docker run` command and the prompt are unchanged.
+
 ***
 
 ## PII encryption

@@ -182,6 +182,9 @@ DESCRIPTIONS = {
 	'addons.ai.user_response_timeout': 'Time to wait for a user answer (seconds).',
 	'addons.ai.encrypt_pii': 'Encrypt sensitive data before sending it to the model.',
 	'addons.ai.isolated_container_image': 'Docker image for the `ai` task `--isolated` sandbox; `{version}` is replaced with the running secator version.',  # noqa: E501
+	'addons.ai.isolated_container_mounts': 'Extra `docker run --mount` specs for the sandbox (e.g. read-only tool or wordlist dirs). The env value is a JSON list, since specs contain commas. See [AI task](../in-depth/ai-task.md#custom-sandbox-images).',  # noqa: E501
+	'addons.ai.isolated_container_pull': '`missing` pulls the sandbox image when it is not present locally; `never` requires a local image and never pulls it.',  # noqa: E501
+	'addons.ai.isolated_container_notes': 'What the sandbox image ships (preinstalled tools, read-only paths). When set, replaces the default "install what you need" guidance in the AI prompt.',  # noqa: E501
 	'addons.ai.web_search.tavily_api_key': 'Optional Tavily API key for the AI `web_search` tool. When empty, `web_search` uses keyless search engines only.',  # noqa: E501
 	'addons.ai.permissions': 'Permission rules (`allow` / `deny` / `ask`), see [AI task](../in-depth/ai-task.md).',
 	'security.allow_local_file_access': 'Allow wordlists / payloads to be loaded from local files outside `dirs.data`.',
@@ -205,6 +208,8 @@ def fmt_type(annotation):
 	if origin is typing.Union:
 		args = [a for a in typing.get_args(annotation) if a is not type(None)]
 		return fmt_type(args[0]) if len(args) == 1 else ' | '.join(fmt_type(a) for a in args)
+	if origin is typing.Literal:  # choices are listed in the description ('|' would split the table cell)
+		return fmt_type(type(typing.get_args(annotation)[0]))
 	if origin in (list, typing.List):
 		return f'list[{fmt_type(typing.get_args(annotation)[0])}]'
 	if origin in (dict, typing.Dict):
